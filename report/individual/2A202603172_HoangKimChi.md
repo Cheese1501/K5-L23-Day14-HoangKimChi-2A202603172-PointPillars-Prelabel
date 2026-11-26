@@ -14,20 +14,43 @@ Tôi sẽ kiểm tra giả thuyết bằng lưới 15 cấu hình gồm `score_t
 
 ## 2. Tập A: sửa tay và tune
 
-Tôi kiểm nhãn trong phạm vi 50 m, đối chiếu ảnh camera với point cloud, loại các hộp bao nền hoặc xe ghi dữ liệu, bổ sung xe buýt và kiểm tra các hộp xe hai bánh. Tôi sử dụng công cụ hỗ trợ rà soát ảnh chiếu và cập nhật cuboid, sau đó kiểm lại bản v2 trước khi chọn làm nhãn tham chiếu. Tập A đã chấp nhận có lần lượt 17, 15 và 23 hộp trên ba frame.
+Tôi kiểm nhãn trong phạm vi 50 m, đối chiếu ảnh camera với point cloud, loại các hộp bao nền hoặc xe ghi dữ liệu, bổ sung xe buýt và kiểm tra các hộp xe hai bánh. Tôi sử dụng script hỗ trợ rà soát hình chiếu và đồng bộ cuboid với CVAT, sau đó kiểm lại nhãn trước khi chọn làm tham chiếu. Tập A có lần lượt 17, 15 và 23 hộp trên ba frame.
 
 | Cấu hình | Xóa | Thêm | Sửa | Chi phí |
 |---|---:|---:|---:|---:|
 | Gốc | 49 | 6 | 1 | 21.2 |
-| `best_config.json` | Chưa chạy sweep | Chưa chạy sweep | Chưa chạy sweep | Chưa chạy sweep |
+| `best_config.json` | 42 | 6 | 1 | 19.1 |
 
-- Tham số đã đổi: sẽ ghi từ kết quả sweep.
-- Kết quả leave-one-out: sẽ bổ sung nguyên văn từ terminal.
-- Lý do lựa chọn và độ ổn định: sẽ đánh giá sau khi có số liệu.
+Tôi chọn cấu hình có chi phí thấp nhất trong 15 tổ hợp: `score_thr=0.2`, `min_points=10`. So với cấu hình gốc, ngưỡng tin cậy tăng từ `0.1` lên `0.2`, số điểm tối thiểu tăng từ `0` lên `10`; các tham số khác giữ nguyên.
+
+| Frame A | Chi phí gốc | Chi phí cấu hình chọn |
+|---|---:|---:|
+| `s03f52` | 10.6 | 10.3 |
+| `s04f58` | 2.1 | 0.9 |
+| `s05f24` | 8.5 | 7.9 |
+| Tổng | 21.2 | 19.1 |
+
+Kết quả leave-one-out do script in:
+
+```text
+s03f52: cấu hình chọn {'score_thr': '0.2', 'min_points': '10'} → 10.3 (tốt nhất có thể 9.7)
+s04f58: cấu hình chọn {'score_thr': '0.2', 'min_points': '10'} → 0.9 (tốt nhất có thể 0.9)
+s05f24: cấu hình chọn {'score_thr': '0.2', 'min_points': '10'} → 7.9 (tốt nhất có thể 7.9)
+```
+
+Cả ba lượt đều chọn cùng một tổ hợp khi chỉ dùng hai frame còn lại. Đây là dấu hiệu ổn định trong tập A nhỏ này. Tuy nhiên, trên `s03f52`, chi phí 10.3 vẫn cao hơn mức tốt nhất riêng frame là 9.7. Tôi giữ cấu hình tối ưu tổng để dùng cho B, thay vì chọn tham số riêng cho từng frame hoặc điều chỉnh theo B.
 
 ## 3. Trước/sau (bước 8)
 
-Chưa chạy so sánh. Tôi sẽ chèn ảnh từ `d14_2A202603172/compare/`, ghi chi phí trước/sau và đối chiếu với dự đoán ở mục 1 bằng số hộp xóa, thêm và sửa.
+![So sánh cấu hình gốc và cấu hình đã chọn trên s03f52](../../d14_2A202603172/compare/s03f52.jpg)
+
+`pp_compare.py` báo chi phí giảm từ 21.2 xuống 19.1, tương đương khoảng 9.9%; terminal làm tròn thành 10%. Số hộp phải xóa giảm từ 49 xuống 42, còn số hộp phải thêm và sửa giữ ở mức 6 và 1. Mức giảm 2.1 đơn vị chi phí đến từ việc bớt 7 hộp thừa: `7 × 0.3 = 2.1`.
+
+Dự đoán ban đầu của tôi đúng một phần về việc tăng nhẹ `score_thr` có ích, nhưng chưa đúng về mức `0.3–0.4` và việc ngưỡng tin cậy sẽ giúp nhiều hơn lọc số điểm. Khi chỉ thay một tham số, `score_thr=0.2, min_points=0` và `score_thr=0.1, min_points=10` cùng cho chi phí 20.0; phối hợp hai điều kiện mới đạt 19.1.
+
+Với `score_thr=0.3, min_points=10`, số xóa giảm còn 35 nhưng số thêm tăng lên 11, làm tổng chi phí tăng thành 22.0. Ở mức `score_thr=0.4`, số xóa chỉ còn 18 nhưng số thêm tăng lên 18 và chi phí đạt 23.9. Điều này cho thấy lọc mạnh có thể bỏ mất vật thật; ít hộp dự đoán hơn không đồng nghĩa ít công sửa hơn.
+
+Các màu trong ảnh compare biểu thị thao tác cần làm: xanh lá giữ nguyên, vàng cần sửa, đỏ cần xóa và xanh dương cần thêm. Vòng 50 m là phạm vi tính chi phí.
 
 ## 4. Tập B
 
