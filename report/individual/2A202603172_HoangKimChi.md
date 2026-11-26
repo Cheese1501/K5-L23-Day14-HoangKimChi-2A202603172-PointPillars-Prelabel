@@ -54,11 +54,22 @@ Các màu trong ảnh compare biểu thị thao tác cần làm: xanh lá giữ 
 
 ## 4. Tập B
 
-Chưa hoàn thành 12 frame tập B. Tôi sẽ dùng cấu hình được chọn trên A để tạo pre-label B, kiểm và sửa từng frame trên CVAT, Save rồi xuất `ref_B.json` trước khi đo công sửa.
+Tôi dùng cấu hình `score_thr=0.2`, `min_points=10` được chọn trên A để tạo pre-label cho đủ 12 frame B, tổng cộng 361 cuboid. Tôi sử dụng công cụ hỗ trợ tạo bản sửa nháp từ các hình chiếu camera và LiDAR: loại các hộp nghi bao nền hoặc xe ghi dữ liệu, bổ sung xe lớn bị sót và đổi lớp một số đối tượng. Script đồng bộ nhãn lên CVAT có sao lưu trước khi thay thế. Sau bước kiểm tra và Save, tôi xuất nhãn từ task `D14-2A202603172-B` thành `ref_B.json`; file có đủ 12 frame và 157 cuboid. Tôi giữ nguyên cấu hình đã chọn trên A khi đánh giá B.
+
+Tôi chạy phép đo theo bước 9 của README:
+
+```text
+python scripts/pp_prelabel.py --data <Data-VF> --frames d14_2A202603172/frames_B.txt --config d14_2A202603172/best_config.json --gt d14_2A202603172/ref_B.json
+TỔNG (12 frame có nhãn): GT 157, dự đoán 361, khớp 151, xóa 210, thêm 6, sửa 2 → chi phí 70.0
+```
 
 | Xóa | Thêm | Sửa | Chi phí |
 |---:|---:|---:|---:|
-| Chưa đo | Chưa đo | Chưa đo | Chưa đo |
+| 210 | 6 | 2 | 70.0 |
+
+Phần tốn công nhất theo thước đo của lab là xóa hộp thừa: `210 × 0.3 = 63.0`, chiếm 90% tổng chi phí. Các hộp bao cây, bồn hoa, vật tĩnh và xe ghi dữ liệu cần được phân biệt với xe hoặc người thật. Frame `s02f55` có chi phí cao nhất, 12.3, với 41 hộp cần xóa. Các xe buýt, xe tải bị mô hình bỏ sót hoặc dự đoán bằng hộp Car nhỏ cần bổ sung hoặc thay hộp cho đúng phạm vi vật thể; đổi lớp đơn thuần chưa đủ.
+
+Số xóa/thêm/sửa ở đây là kết quả ghép hộp theo quy tắc BEV của script, không phải nhật ký số lần bấm chuột trên CVAT. Tôi không suy ra mức giảm công sửa trên B so với cấu hình gốc vì lần đo này chỉ đánh giá cấu hình đã tune.
 
 ## 5. Giới hạn
 
@@ -66,3 +77,4 @@ Chưa hoàn thành 12 frame tập B. Tôi sẽ dùng cấu hình được chọn
 - Mô hình học trên KITTI, khác miền dữ liệu VF. Truck và Bus không phải các lớp được mô hình KITTI nhận biết trực tiếp; các luật đổi lớp theo kích thước vẫn cần được kiểm tra bằng người.
 - Chi phí `0.3 × xóa + 1.0 × thêm + 0.5 × sửa` là thước đo quy ước của bài lab, không phải thời gian thao tác thực tế và không được diễn giải thành số giờ tiết kiệm.
 - Hình chiếu camera có thể chồng một hộp xa lên vật ở gần. Tôi cần đối chiếu độ sâu và cụm điểm LiDAR; số điểm trong hộp cao cũng không chứng minh đó là xe hoặc người.
+- Những vật nhỏ, xa hoặc bị che khuất vẫn có thể còn sai lớp hay sai biên hộp. Các hộp xe lớn được bổ sung từ hình chiếu và point cloud có sai số ước lượng; chi phí đo với nhãn tham chiếu của tôi không chứng minh nhãn đã khớp hoàn toàn với vật thể thật.
